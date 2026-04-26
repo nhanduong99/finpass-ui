@@ -1,0 +1,16 @@
+import React from "react";
+import LevelsofCareGrid from "../levels-of-care/levels-of-care-grid";
+import MasterListsUpload from "./master-lists-upload";
+
+
+function MasterLists() {
+
+  return (
+    <>
+      <MasterListsUpload />
+      <LevelsofCareGrid />
+    </>
+  );
+}
+
+export default MasterLists;

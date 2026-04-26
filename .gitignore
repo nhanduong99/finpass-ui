@@ -1,0 +1,37 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.js
+
+# testing
+/coverage
+
+# production
+/build
+
+# misc
+.DS_Store
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+.eslintcache
+.vscode*
+.idea
+.npmrc
+.env
+
+#cypress
+cypress.env.json
+cypress/results/
+cypress-tests/node_modules
+cypress-tests/package-lock.json
+cypress-tests/cypress/results/mochawesome-report
+cypress-tests/cypress/results/videos

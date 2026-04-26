@@ -1,0 +1,57 @@
+{
+  "posts": [
+    {
+      "id": 1,
+      "title": "json-server",
+      "author": "typicode"
+    }
+  ],
+  "comments": [
+    {
+      "id": 1,
+      "body": "some comment",
+      "postId": 1
+    }
+  ],
+  "profile": {
+    "name": "typicode"
+  },
+  "patients": [
+    {
+      "id": 1,
+      "name": "Julee Fridley",
+      "email": "julee.fridley@finpay.com",
+      "phone": "530 513-7872"
+    },
+    {
+      "id": 2,
+      "name": "Broderick Corella",
+      "email": "broderick.corella@finpay.com",
+      "phone": "(738) 288-4576"
+    },
+    {
+      "id": 3,
+      "name": "Avery Ogawa",
+      "email": "avery.ogawa@finpay.com",
+      "phone": "(388) 945-3330"
+    },
+    {
+      "id": 4,
+      "name": "Briana Clinard",
+      "email": "briana.clinard@finpay.com",
+      "phone": "(458) 301-2131"
+    },
+    {
+      "id": 5,
+      "name": "Sherilyn Thomas",
+      "email": "sherilyn.tyhomas@finpay.com",
+      "phone": "(354) 869-6146"
+    },
+    {
+      "id": 101,
+      "name": "New Patient 101",
+      "email": "new.patient@finpay.com",
+      "phone": "123 456-7878"
+    }
+  ]
+}

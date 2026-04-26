@@ -1,0 +1,381 @@
+variables:
+  DOCKER_HOST: tcp://docker:2375/
+  DOCKER_DRIVER: overlay2
+  DOCKER_TLS_CERTDIR: ""
+  BUILD_VERSION: "$CI_COMMIT_REF_NAME-$CI_COMMIT_SHA-$CI_PIPELINE_ID"
+  REGION: "us-east-1"
+  PROJECT_NAME: "finpay-ui"
+  SERVER_URI: "http://localhost:3004"
+  SMARTYSTREETS_URL: "https://us-street.api.smartystreets.com"
+  SMARTYSTREETS_API_KEY: ${SMARTYSHEETS_API_KEY_DEV}
+  STRIPE_PUBLISHABLE_KEY: ${SMARTYSHEETS_PUBLISHABLE_KEY_DEV}
+  ADMIN_DOMAIN: "finpay.net"
+  SHARED_COMPONENTS_PROJECT_ID: "38356801"
+  APP_HOME_URI: ${ADMIN_ENVIRONMENT_URL_PRI}
+  UNIFIED_AWS_APPGATEWAY_MR_URI: ${UNIFIED_AWS_APPGATEWAY_URI}
+  AWS_APPGATEWAY_SERVER_MR_URI: ${AWS_APPGATEWAY_SERVER_URI}
+  defaultCogPoolID: ${COGNITO_DEFAULT_POOL_EAST}
+  defaultCogClientID: ${COGNITO_DEFAULT_POOL_CLIENTID_EAST}
+  patientCogPoolID: ${COGNITO_PATIENT_POOL_EAST}
+  patientCogClientID: ${COGNITO_PATIENT_POOL_CLIENTID_EAST}
+  REACT_S3_BUILD_BUCKET: ${S3_DEPLOY_BUCKET_EAST_PRI}
+  DISTRIBUTION_ID: ${DISTRIBUTION_ID_PRI}
+
+include:
+  - template: Security/SAST.gitlab-ci.yml
+
+stages:
+  - commit
+  - deploy-dev
+  - deploy-qa
+  - regress-qa
+  - deploy-train
+  - deploy-prod
+
+.assume_role: &assume_role
+  - echo "Assuming necessary role for deployment..."
+  - export ROLE_ARN="arn:aws:iam::${ACCOUNT}:role/jenkins-${ENVIRONMENT}-${REGION}-role"
+  - aws sts assume-role --role-arn ${ROLE_ARN} --role-session-name "finpay-common-jenkins-queries" > ${ENVIRONMENT}-roleidentity.json
+  - export AWS_ACCESS_KEY_ID=$(eval cat ${ENVIRONMENT}-roleidentity.json | jq -r ".Credentials.AccessKeyId")
+  - export AWS_SECRET_ACCESS_KEY=$(eval cat ${ENVIRONMENT}-roleidentity.json | jq -r ".Credentials.SecretAccessKey")
+  - export AWS_SESSION_TOKEN=$(eval cat ${ENVIRONMENT}-roleidentity.json | jq -r ".Credentials.SessionToken")
+  - rm ${ENVIRONMENT}-roleidentity.json
+  - echo "Gather dynamic environment variables..."
+  - export VPC_ID=$(aws --region ${REGION} ec2 describe-vpcs --filters Name=tag:Name,Values=finpay-${ENVIRONMENT}-${REGION} | jq -r '.[][].VpcId')
+  - export SUBNETS=$(aws --region ${REGION} ec2 describe-subnets --filters Name=vpc-id,Values=${VPC_ID} Name=tag:Zone,Values=pri | jq -r '.[][] | .SubnetId' | tr '\n' ','| sed 's/,*$//g')
+  - export SECURITY_GROUPS=$(aws --region ${REGION} ec2 describe-security-groups --filters Name=vpc-id,Values=${VPC_ID} Name=tag:Name,Values=finpay-common-${ENVIRONMENT}-SG | jq -r '.[][].GroupId')
+
+.deploy: &deploy_template
+  tags:
+    - corp
+  image: ${DEPLOY_IMAGE}
+  before_script:
+    - set
+    - echo "Installing dependencies..."
+    - apk add --no-cache jq python3 py3-pip sed aws-cli npm
+    - npm install --legacy-peer-deps
+    - export NODE_OPTIONS=--openssl-legacy-provider
+    - *assume_role
+    - |
+      echo -e "REACT_APP_HOST_ENV=${ENVIRONMENT}\n \
+      REACT_APP_HOST_SERVER=localhost\n \
+      REACT_APP_HOST_SERVER_URI=${SERVER_URI}\n \
+      REACT_APP_AWS_COGNITO_DOMAIN=finpass-${ENVIRONMENT}.auth.${REGION}.amazoncognito.com\n \
+      REACT_APP_HOME_URI=${APP_HOME_URI}\n \
+      REACT_APP_AWS_USER_POOL_REGION=${REGION}\n \
+      REACT_APP_AWS_USER_POOL_ID=${defaultCogPoolID}\n \
+      REACT_APP_AWS_PATIENT_POOL_ID=${patientCogPoolID}\n \
+      REACT_APP_AWS_USER_POOL_WEB_CLIENT_ID=${defaultCogClientID}\n \
+      REACT_APP_AWS_PATIENT_POOL_WEB_CLIENT_ID=${patientCogClientID}\n \
+      REACT_APP_AWS_COGNITO_SERVER_URI=https://cognito-idp.${REGION}.amazonaws.com\n \
+      REACT_APP_AWS_APPGATEWAY_SERVER_URI=${AWS_APPGATEWAY_SERVER_MR_URI}\n \
+      REACT_APP_SF_URL=${SF_URL}\n \
+      REACT_APP_SF_FINPAY_ID=${SF_FINPAY_ID}\n \
+      REACT_APP_SF_FINPAY_TOKEN=${SF_FINPAY_TOKEN}\n \
+      REACT_APP_SF_FINPAY_USERNAME=${SF_FINPAY_USERNAME}\n \
+      REACT_APP_SF_FINPAY_PWD=${SF_FINPAY_PWD}\n \
+      REACT_APP_SMARTYSTREETS_API_KEY=${SMARTYSTREETS_API_KEY}\n \
+      REACT_APP_SMARTYSTREETS_URL=${SMARTYSTREETS_URL}\n \
+      REACT_APP_STRIPE_PUBLISHABLE_KEY=${STRIPE_PUBLISHABLE_KEY}\n \
+      REACT_APP_HELLO_SIGN_PLATFORM_CLIENT_ID=${HELLO_SIGN_PLATFORM_CLIENT_ID}\n \
+      REACT_APP_AWS_GUEST_TOKEN_SECRET=${FINPASS_GUEST_SERVICE_TOKEN_SECRET}\n \
+      REACT_APP_UNIFIED_AWS_APPGATEWAY_URI=${UNIFIED_AWS_APPGATEWAY_MR_URI}"> .env
+  script:
+    - CI=false npm run build
+    - aws s3 cp ./build s3://${REACT_S3_BUILD_BUCKET} --recursive
+    - aws cloudfront create-invalidation --distribution-id ${DISTRIBUTION_ID} --paths "/*"
+.auto_test: &auto_test_template
+  tags:
+    - corp
+  image: cypress/browsers:node16.16.0-chrome107-ff107
+  environment: QA
+  stage: regress-qa
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "regress" || $CI_COMMIT_TAG =~ /^202*/
+      when: always
+    - if: $CI_PIPELINE_SOURCE != "regress"
+      when: manual
+  needs: []
+  # - deploy:qa
+  variables:
+    ENVIRONMENT: "qa"
+    ACCOUNT: "510961763362"
+  before_script:
+    # cypress parses env variables that start with CYPRESS_*
+    # https://docs.cypress.io/guides/guides/environment-variables#Option-3-CYPRESS_
+    - set
+    - cd cypress-tests
+    - npm install
+    - export CYPRESS_USERNAME=$FINPAY_SYSTEM_USER
+    - export CYPRESS_PASSWORD=$FINPAY_SYSTEM_USER_PWD
+    - export CYPRESS_PES_USERNAME=$FINPAY_PES_USER
+    - export CYPRESS_PES_PASSWORD=$FINPAY_PES_USER_PWD
+    - export PATIENT_PORTAL_USERNAME="haider.syed+testbillings@finpay.net"
+    - export PATIENT_PORTAL_USERNAME_ACH="mandy.yan+achcypresstest@finpay.net"
+    - export PATIENT_PORTAL_PASSWORD="Testing12345!"
+    - export PATIENT_ENVIRONMENT_URL="https://qa.myfinpay.net"
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - cypress-tests/cypress/results
+
+sast:
+  stage: commit
+
+unit:
+  stage: commit
+  image: node:16.17-alpine
+  before_script:
+    - echo "installing dependencies..."
+    - apk add --no-cache jq python3 py3-pip sed
+    - npm install --legacy-peer-deps
+  script:
+    - npm test
+  artifacts:
+    paths:
+      - coverage/
+  allow_failure: false
+
+.sonarqube-check:
+  stage: commit
+  image:
+    name: sonarsource/sonar-scanner-cli:latest
+    entrypoint: [""]
+  variables:
+    SONAR_USER_HOME: "${CI_PROJECT_DIR}/.sonar" # Defines the location of the analysis task cache
+    GIT_DEPTH: "0" # Tells git to fetch all the branches of the project, required by the analysis task
+  cache:
+    key: "${CI_JOB_NAME}"
+    paths:
+      - .sonar/cache
+  script:
+    - sonar-scanner
+  needs:
+    - unit
+  allow_failure: true
+
+.build:
+  stage: commit
+  variables:
+    CI: "false"
+  image: node:16
+  script:
+    - npm install --legacy-peer-deps
+    - npm run build
+  artifacts:
+    paths:
+      - /root/.npm/_logs/*
+    when: always
+
+deploy:dev:
+  <<: *deploy_template
+  stage: deploy-dev
+  environment: Dev
+  variables:
+    ENVIRONMENT: "dev"
+    ACCOUNT: "781568178664"
+
+deploy:deve:
+  <<: *deploy_template
+  stage: deploy-dev
+  environment: Dev
+  variables:
+    ENVIRONMENT: "dev"
+    REGION: "us-east-1"
+    ACCOUNT: "781568178664"
+    DISTRIBUTION_ID: ${DISTRIBUTION_ID_SEC}
+    APP_HOME_URI: ${ADMIN_ENVIRONMENT_URL_SEC}
+    REACT_S3_BUILD_BUCKET: ${S3_DEPLOY_BUCKET_EAST_SEC}
+  when: manual
+
+deploy:devw:
+  <<: *deploy_template
+  stage: deploy-dev
+  environment: Dev
+  variables:
+    ENVIRONMENT: "dev"
+    REGION: "us-west-2"
+    ACCOUNT: "781568178664"
+    defaultCogPoolID: ${COGNITO_DEFAULT_POOL_WEST}
+    defaultCogClientID: ${COGNITO_DEFAULT_POOL_CLIENTID_WEST}
+    patientCogPoolID: ${COGNITO_PATIENT_POOL_WEST}
+    patientCogClientID: ${COGNITO_PATIENT_POOL_CLIENTID_WEST} 
+    AWS_APPGATEWAY_SERVER_MR_URI: ${UNIFIED_AWS_APPGATEWAY_URI_WEST}
+    DISTRIBUTION_ID: ${DISTRIBUTION_ID_SEC}
+    UNIFIED_AWS_APPGATEWAY_MR_URI: ${UNIFIED_AWS_APPGATEWAY_URI_WEST}
+    AWS_APPGATEWAY_SERVER_MR_URI: ${UNIFIED_AWS_APPGATEWAY_URI_WEST}
+    APP_HOME_URI: ${ADMIN_ENVIRONMENT_URL_SEC}
+    REACT_S3_BUILD_BUCKET: ${S3_DEPLOY_BUCKET_WEST_SEC}
+  when: manual
+
+deploy:qa:
+  <<: *deploy_template
+  stage: deploy-qa
+  environment: QA
+  variables:
+    ENVIRONMENT: "qa"
+    ACCOUNT: "510961763362"
+    defaultCogPoolID: "us-east-1_Q7ObmEDwd"
+    defaultCogClientID: "36bvthdst1fr39v5tk953glo1l"
+    patientCogPoolID: "us-east-1_Y5m6WrJPg"
+    patientCogClientID: "6q29q02koge0br0qt0mtam0b20"
+    apiGatewayID: "yjx908wur4"
+    DISTRIBUTION_ID: "EADE3TGGVV1HD"
+    HELLO_SIGN_PLATFORM_CLIENT_ID: ${HELLO_SIGN_PLATFORM_CLIENT_ID_QA}
+    FINPASS_GUEST_SERVICE_TOKEN_SECRET: ${FINPASS_GUEST_SERVICE_TOKEN_SECRET_QA}
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "scheduled" || $CI_COMMIT_TAG =~ /^202*/
+      when: always
+    - if: $CI_PIPELINE_SOURCE != "scheduled" && ( $CI_COMMIT_BRANCH == "master" ||  $CI_COMMIT_TAG =~ /^202*/ )
+      when: manual
+
+smoke-test:qa:
+  <<: *auto_test_template
+  stage: deploy-qa
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "scheduled" || $CI_COMMIT_TAG =~ /^202*/
+      when: always
+    - if: $CI_PIPELINE_SOURCE != "scheduled"
+      when: manual
+  script:
+    - npm run smoke ---env CYPRESS_USERNAME=$FINPAY_SYSTEM_USER, CYPRESS_PASSWORD=$FINPAY_SYSTEM_USER_PWD, CYPRESS_PES_USERNAME=$FINPAY_PES_USER, CYPRESS_PES_PASSWORD=$FINPAY_PES_USER_PWD, PATIENT_PORTAL_USERNAME=$PATIENT_PORTAL_USERNAME, PATIENT_PORTAL_USERNAME_ACH=$PATIENT_PORTAL_USERNAME_ACH,PATIENT_PORTAL_PASSWORD=$PATIENT_PORTAL_PASSWORD,PATIENT_ENVIRONMENT_URL=$PATIENT_ENVIRONMENT_URL
+
+deploy:stage:
+  <<: *deploy_template
+  stage: deploy-qa
+  environment: Stage
+  variables:
+    ENVIRONMENT: "stage"
+    ACCOUNT: "502032273976"
+    defaultCogPoolID: "us-east-1_F5BX5cdRZ"
+    defaultCogClientID: "7sl7t874lsvpqnopvut4g9fh79"
+    patientCogPoolID: "us-east-1_YxHGoGhz6"
+    patientCogClientID: "2sb0uc1cbqv4u86p0jib6r5dkf"
+    apiGatewayID: "l3qy5vadg4"
+    DISTRIBUTION_ID: "ESRHW9X9W2MKU"
+    HELLO_SIGN_PLATFORM_CLIENT_ID: ${HELLO_SIGN_PLATFORM_CLIENT_ID_STAGE}
+    FINPASS_GUEST_SERVICE_TOKEN_SECRET: ${FINPASS_GUEST_SERVICE_TOKEN_SECRET_STAGE}
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "scheduled" || $CI_COMMIT_TAG =~ /^202*/
+      when: always
+    - if: $CI_PIPELINE_SOURCE != "scheduled" && ( $CI_COMMIT_BRANCH == "master" ||  $CI_COMMIT_TAG =~ /^202*/ )
+      when: manual
+
+regress-configuration:qa:
+  <<: *auto_test_template
+  script:
+    - npm run configuration ---env CYPRESS_USERNAME=$FINPAY_SYSTEM_USER, CYPRESS_PASSWORD=$FINPAY_SYSTEM_USER_PWD, CYPRESS_PES_USERNAME=$FINPAY_PES_USER, CYPRESS_PES_PASSWORD=$FINPAY_PES_USER_PWD, PATIENT_PORTAL_USERNAME=$PATIENT_PORTAL_USERNAME,PATIENT_PORTAL_USERNAME_ACH=$PATIENT_PORTAL_USERNAME_ACH, PATIENT_PORTAL_PASSWORD=$PATIENT_PORTAL_PASSWORD,PATIENT_ENVIRONMENT_URL=$PATIENT_ENVIRONMENT_URL
+
+regress-client:qa:
+  <<: *auto_test_template
+  script:
+    - npm run client ---env CYPRESS_USERNAME=$FINPAY_SYSTEM_USER, CYPRESS_PASSWORD=$FINPAY_SYSTEM_USER_PWD, CYPRESS_PES_USERNAME=$FINPAY_PES_USER, CYPRESS_PES_PASSWORD=$FINPAY_PES_USER_PWD, PATIENT_PORTAL_USERNAME=$PATIENT_PORTAL_USERNAME, PATIENT_PORTAL_USERNAME_ACH=$PATIENT_PORTAL_USERNAME_ACH,PATIENT_PORTAL_PASSWORD=$PATIENT_PORTAL_PASSWORD,PATIENT_ENVIRONMENT_URL=$PATIENT_ENVIRONMENT_URL
+
+regress-user:qa:
+  <<: *auto_test_template
+  script:
+    - npm run user ---env CYPRESS_USERNAME=$FINPAY_SYSTEM_USER, CYPRESS_PASSWORD=$FINPAY_SYSTEM_USER_PWD, CYPRESS_PES_USERNAME=$FINPAY_PES_USER, CYPRESS_PES_PASSWORD=$FINPAY_PES_USER_PWD, PATIENT_PORTAL_USERNAME=$PATIENT_PORTAL_USERNAME, PATIENT_PORTAL_USERNAME_ACH=$PATIENT_PORTAL_USERNAME_ACH,PATIENT_PORTAL_PASSWORD=$PATIENT_PORTAL_PASSWORD,PATIENT_ENVIRONMENT_URL=$PATIENT_ENVIRONMENT_URL
+
+regress-patient:qa:
+  <<: *auto_test_template
+  script:
+    - npm run patient ---env CYPRESS_USERNAME=$FINPAY_SYSTEM_USER, CYPRESS_PASSWORD=$FINPAY_SYSTEM_USER_PWD, CYPRESS_PES_USERNAME=$FINPAY_PES_USER, CYPRESS_PES_PASSWORD=$FINPAY_PES_USER_PWD, PATIENT_PORTAL_USERNAME=$PATIENT_PORTAL_USERNAME, PATIENT_PORTAL_USERNAME_ACH=$PATIENT_PORTAL_USERNAME_ACH,PATIENT_PORTAL_PASSWORD=$PATIENT_PORTAL_PASSWORD,PATIENT_ENVIRONMENT_URL=$PATIENT_ENVIRONMENT_URL
+
+regress-ioc:qa:
+  <<: *auto_test_template
+  script:
+    - npm run ioc ---env CYPRESS_USERNAME=$FINPAY_SYSTEM_USER, CYPRESS_PASSWORD=$FINPAY_SYSTEM_USER_PWD, CYPRESS_PES_USERNAME=$FINPAY_PES_USER, CYPRESS_PES_PASSWORD=$FINPAY_PES_USER_PWD, PATIENT_PORTAL_USERNAME=$PATIENT_PORTAL_USERNAME, PATIENT_PORTAL_USERNAME_ACH=$PATIENT_PORTAL_USERNAME_ACH,PATIENT_PORTAL_PASSWORD=$PATIENT_PORTAL_PASSWORD,PATIENT_ENVIRONMENT_URL=$PATIENT_ENVIRONMENT_URL
+
+regress-payment:qa:
+  <<: *auto_test_template
+  script:
+    - npm run payment ---env CYPRESS_USERNAME=$FINPAY_SYSTEM_USER, CYPRESS_PASSWORD=$FINPAY_SYSTEM_USER_PWD, CYPRESS_PES_USERNAME=$FINPAY_PES_USER, CYPRESS_PES_PASSWORD=$FINPAY_PES_USER_PWD, PATIENT_PORTAL_USERNAME=$PATIENT_PORTAL_USERNAME,PATIENT_PORTAL_USERNAME_ACH=$PATIENT_PORTAL_USERNAME_ACH, PATIENT_PORTAL_PASSWORD=$PATIENT_PORTAL_PASSWORD,PATIENT_ENVIRONMENT_URL=$PATIENT_ENVIRONMENT_URL
+
+regress-vob:qa:
+  <<: *auto_test_template
+  script:
+    - npm run vob ---env CYPRESS_USERNAME=$FINPAY_SYSTEM_USER, CYPRESS_PASSWORD=$FINPAY_SYSTEM_USER_PWD, CYPRESS_PES_USERNAME=$FINPAY_PES_USER, CYPRESS_PES_PASSWORD=$FINPAY_PES_USER_PWD, PATIENT_PORTAL_USERNAME=$PATIENT_PORTAL_USERNAME, PATIENT_PORTAL_USERNAME_ACH=$PATIENT_PORTAL_USERNAME_ACH,PATIENT_PORTAL_PASSWORD=$PATIENT_PORTAL_PASSWORD,PATIENT_ENVIRONMENT_URL=$PATIENT_ENVIRONMENT_URL
+
+regress-estimate:qa:
+  <<: *auto_test_template
+  script:
+    - npm run estimate ---env CYPRESS_USERNAME=$FINPAY_SYSTEM_USER, CYPRESS_PASSWORD=$FINPAY_SYSTEM_USER_PWD, CYPRESS_PES_USERNAME=$FINPAY_PES_USER, CYPRESS_PES_PASSWORD=$FINPAY_PES_USER_PWD, PATIENT_PORTAL_USERNAME=$PATIENT_PORTAL_USERNAME,PATIENT_PORTAL_USERNAME_ACH=$PATIENT_PORTAL_USERNAME_ACH, PATIENT_PORTAL_PASSWORD=$PATIENT_PORTAL_PASSWORD,PATIENT_ENVIRONMENT_URL=$PATIENT_ENVIRONMENT_URL
+
+regress-risk:qa:
+  <<: *auto_test_template
+  script:
+    - npm run risk ---env CYPRESS_USERNAME=$FINPAY_SYSTEM_USER, CYPRESS_PASSWORD=$FINPAY_SYSTEM_USER_PWD, CYPRESS_PES_USERNAME=$FINPAY_PES_USER, CYPRESS_PES_PASSWORD=$FINPAY_PES_USER_PWD, PATIENT_PORTAL_USERNAME=$PATIENT_PORTAL_USERNAME, PATIENT_PORTAL_USERNAME_ACH=$PATIENT_PORTAL_USERNAME_ACH,PATIENT_PORTAL_PASSWORD=$PATIENT_PORTAL_PASSWORD,PATIENT_ENVIRONMENT_URL=$PATIENT_ENVIRONMENT_URL
+
+regress-search:qa:
+  <<: *auto_test_template
+  script:
+    - npm run search ---env CYPRESS_USERNAME=$FINPAY_SYSTEM_USER, CYPRESS_PASSWORD=$FINPAY_SYSTEM_USER_PWD, CYPRESS_PES_USERNAME=$FINPAY_PES_USER, CYPRESS_PES_PASSWORD=$FINPAY_PES_USER_PWD, PATIENT_PORTAL_USERNAME=$PATIENT_PORTAL_USERNAME,PATIENT_PORTAL_USERNAME_ACH=$PATIENT_PORTAL_USERNAME_ACH, PATIENT_PORTAL_PASSWORD=$PATIENT_PORTAL_PASSWORD,PATIENT_ENVIRONMENT_URL=$PATIENT_ENVIRONMENT_URL
+
+deploy:train:
+  <<: *deploy_template
+  stage: deploy-train
+  environment: Train
+  variables:
+    ENVIRONMENT: "train"
+    ACCOUNT: "419716121643"
+    defaultCogPoolID: "us-east-1_WRc1WeUii"
+    defaultCogClientID: "7lvdlh6omoq150ckul7qfv33j9"
+    patientCogPoolID: "us-east-1_8uVzSzDww"
+    patientCogClientID: "24t3o1hrs8ea7ctvtrhe94bh0e"
+    apiGatewayID: "ymjw2yfgfa"
+    DISTRIBUTION_ID: "E3J6LUANZJMVJ"
+    HELLO_SIGN_PLATFORM_CLIENT_ID: ${HELLO_SIGN_PLATFORM_CLIENT_ID_TRAIN}
+    FINPASS_GUEST_SERVICE_TOKEN_SECRET: ${FINPASS_GUEST_SERVICE_TOKEN_SECRET_TRAIN}
+  when: manual
+  needs:
+    - smoke-test:qa
+  only:
+    - tags
+    - master
+
+deploy:sales:
+  <<: *deploy_template
+  stage: deploy-train
+  environment: Sales
+  variables:
+    ENVIRONMENT: "sales"
+    ACCOUNT: "605329715096"
+    defaultCogPoolID: "us-east-1_FpfdrBLrD"
+    defaultCogClientID: "6g6ek3342t2308r8u30q9hcpvk"
+    patientCogPoolID: "us-east-1_hA16uMbXz"
+    patientCogClientID: "6n3av3uqh64l53a5d6ntafk05i"
+    apiGatewayID: "fkraewjvzh"
+    DISTRIBUTION_ID: "E30U30XP0I80EM"
+    HELLO_SIGN_PLATFORM_CLIENT_ID: ${HELLO_SIGN_PLATFORM_CLIENT_ID_SALES}
+    FINPASS_GUEST_SERVICE_TOKEN_SECRET: ${FINPASS_GUEST_SERVICE_TOKEN_SECRET_SALES}
+  when: manual
+  needs:
+    - smoke-test:qa
+  only:
+    - tags
+    - master
+
+deploy:prod:
+  <<: *deploy_template
+  stage: deploy-prod
+  environment: Prod
+  variables:
+    ENVIRONMENT: "prod"
+    ACCOUNT: "435175715256"
+    defaultCogPoolID: "us-east-1_gRZcN8Mvm"
+    defaultCogClientID: "6njqvvu9ibthj73fvglokg4jjd"
+    patientCogPoolID: "us-east-1_vWf2iR0kx"
+    patientCogClientID: "5nrmmhv32cs3egm8m6t2l127ji"
+    apiGatewayID: "kmeypgc3m4"
+    DISTRIBUTION_ID: "EP9J16BBRV8PL"
+    HELLO_SIGN_PLATFORM_CLIENT_ID: ${HELLO_SIGN_PLATFORM_CLIENT_ID_PROD}
+    SMARTYSTREETS_API_KEY: ${SMARTYSHEETS_API_KEY_PROD}
+    STRIPE_PUBLISHABLE_KEY: ${SMARTYSHEETS_PUBLISHABLE_KEY_PROD}
+    FINPASS_GUEST_SERVICE_TOKEN_SECRET: ${FINPASS_GUEST_SERVICE_TOKEN_SECRET_PROD}
+  when: manual
+  needs: 
+    - deploy:train
+  only:
+    - tags
+    - master

@@ -1,0 +1,363 @@
+pipeline {
+
+    agent any
+
+    options {
+        disableConcurrentBuilds()
+    }
+
+    tools { nodejs "nodejs14.15.4" }
+
+    environment{
+        PROJECT_NAME                    = "finpay-ui"
+        ACCOUNT                         = "781568178664"
+        REGION                          = "us-east-1"
+        SERVER_URI                      = "http://localhost:3004"
+        SMARTYSTREETS_URL               = "https://us-street.api.smartystreets.com"
+        SMARTYSTREETS_API_KEY           = credentials('dev/smartystreets/embedded-key')
+        STRIPE_PUBLISHABLE_KEY          = credentials('dev/portal/test-stripe-pub-key')
+        ADMIN_DOMAIN                    = "finpay.net"
+    }
+
+    stages {
+
+        stage ('Build Testing'){
+            steps {
+                timeout(time: 1, unit: "HOURS") {
+                    sh 'npm install'
+                    sh 'CI=false npm run build'
+                }
+            }
+            post {
+                failure {
+                    slackSend(channel: "system-deployments", message: "Portal-UI Build Testing: FAILED \n ${BUILD_URL}")
+                }
+            }
+        }
+
+        stage('Sonar') {
+            steps {
+                script {
+                    def scannerHome = tool 'Sonar';
+                    withSonarQubeEnv(installationName: 'Sonar', credentialsId: 'corp-sonar-jenkins') {
+                        sh "${scannerHome}/bin/sonar-scanner"
+                    }
+                }
+            }
+        }
+
+        stage ('Dev'){
+            when {
+                anyOf{
+                    branch 'develop';  branch 'master'; branch 'DO**'; branch 'FPS**'
+                }
+            }
+            steps{
+                script {
+                    if ( env.BRANCH_NAME == 'develop' ||  env.BRANCH_NAME == 'master' ) {
+                        deploy()
+                    } else {
+                        timeout(time: 1, unit: "HOURS") {
+                            input message: "Proceed with deployment of feature branch for testing?"
+                            deploy()
+                        }
+                    }
+                }
+            }
+            environment{
+                ENVIRONMENT                     = "dev"
+                ACCOUNT                         = "781568178664"
+                DISTRIBUTION_ID                 = "E28JTI961MT2KO"
+                HELLO_SIGN_PLATFORM_CLIENT_ID   = credentials("${ENVIRONMENT}/hellosign/client-id")
+            }
+        }
+
+        stage ('QA') {
+            when {
+                anyOf{
+                    branch 'develop';  branch 'master'
+                }
+            }
+            steps{
+                timeout(time: 3, unit: "DAYS") {
+                    deploy()
+                }
+            }
+            environment{
+                ENVIRONMENT                     = "qa"
+                ACCOUNT                         = "510961763362"
+                DISTRIBUTION_ID                 = "EADE3TGGVV1HD"
+                HELLO_SIGN_PLATFORM_CLIENT_ID   = credentials("${ENVIRONMENT}/hellosign/client-id")
+            }
+        }
+
+        stage ('Stage') {
+            when {
+                allOf {
+                    branch 'master'
+                }
+            }
+            steps{
+                milestone 1
+                timeout(time: 3, unit: "DAYS") {
+                    deploy()
+                }
+                milestone 2
+            }
+            environment{
+                ENVIRONMENT                     = "stage"
+                ACCOUNT                         = "502032273976"
+                DISTRIBUTION_ID                 = "ESRHW9X9W2MKU"
+                HELLO_SIGN_PLATFORM_CLIENT_ID   = credentials("${ENVIRONMENT}/hellosign/client-id")
+            }
+        }
+
+        stage ('Train') {
+            when {
+                allOf {
+                    branch 'master'
+                }
+            }
+            steps{
+                milestone 3
+                timeout(time: 3, unit: "DAYS") {
+                    deploy()
+                }
+                milestone 4
+            }
+            environment{
+                ENVIRONMENT                     = "train"
+                ACCOUNT                         = "419716121643"
+                DISTRIBUTION_ID                 = "E3J6LUANZJMVJ"
+                HELLO_SIGN_PLATFORM_CLIENT_ID   = credentials("${ENVIRONMENT}/hellosign/client-id")
+            }
+        }
+
+        stage ('Sales') {
+            when {
+                allOf {
+                    branch 'master'
+                }
+            }
+            steps{
+                milestone 5
+                timeout(time: 3, unit: "DAYS") {
+                    deploy()
+                }
+                milestone 6
+            }
+            environment{
+                ENVIRONMENT                     = "sales"
+                ACCOUNT                         = "605329715096"
+                DISTRIBUTION_ID                 = "E30U30XP0I80EM"
+                HELLO_SIGN_PLATFORM_CLIENT_ID   = credentials("${ENVIRONMENT}/hellosign/client-id")
+            }
+        }
+
+        stage ('Prod') {
+            when {
+                allOf {
+                    branch 'master'
+                }
+            }
+            steps{
+                milestone 7
+                timeout(time: 3, unit: "DAYS") {
+                    deploy()
+                }
+                milestone 8
+            }
+            environment{
+                HELLO_SIGN_PLATFORM_CLIENT_ID   = credentials("${ENVIRONMENT}/hellosign/client-id")
+                SMARTYSTREETS_API_KEY           = credentials('prod/smartystreets/embedded-key')
+                STRIPE_PUBLISHABLE_KEY          = credentials('prod/portal/stripe-pub-key')
+                ENVIRONMENT                     = "prod"
+                ACCOUNT                         = "435175715256"
+                DISTRIBUTION_ID                 = "EP9J16BBRV8PL"
+            }
+
+        }
+    }
+
+}
+
+def deploy() {
+    try {
+        if (env.ENVIRONMENT != 'dev') {
+            userInput = input( ok: "Deploy?" )
+            slackSend(channel: "system-deployments", message: "Portal-UI ${ENVIRONMENT} Deployment: STARTED\n ${BUILD_URL}")
+            script {
+                script:
+                    sh "echo 'Beginning deployment to ${ENVIRONMENT}'"
+                    packagedBuild()
+                    env.ENVIRONMENT  = "${ENVIRONMENT}"
+                    env.ACCOUNT      = "${ACCOUNT}"
+                    env.PROJECT_NAME = "${PROJECT_NAME}"
+                    s3upload()
+            }
+            slackSend(channel: "system-deployments", message: "Portal-UI ${ENVIRONMENT} Deployment: SUCCESS\n ${BUILD_URL}")
+        } else {
+            slackSend(channel: "system-deployments", message: "Portal-UI ${ENVIRONMENT} Deployment: STARTED\n ${BUILD_URL}")
+            script {
+                script:
+                    sh "echo 'Beginning deployment to ${ENVIRONMENT}'"
+                    packagedBuild()
+                    env.ENVIRONMENT  = "${ENVIRONMENT}"
+                    env.ACCOUNT      = "${ACCOUNT}"
+                    env.PROJECT_NAME = "${PROJECT_NAME}"
+                    s3upload()
+            }
+            slackSend(channel: "system-deployments", message: "Portal-UI ${ENVIRONMENT} Deployment: SUCCESS\n ${BUILD_URL}")
+        }
+    }
+    catch (InterruptedException e) {
+        echo "Skipping deployment to ${ENVIRONMENT}."
+    }
+    catch (err) {
+        slackSend(channel: "system-deployments", message: "Portal-UI ${ENVIRONMENT} Deployment: FAILED\n ${BUILD_URL}")
+    }
+}
+
+def packagedBuild() {
+    script {
+        script:
+            env.defaultCogPoolID             = defaultCogPool()
+            env.defaultCogClientID           = cogClientId(env.defaultCogPoolID)
+            env.patientCogPoolID             = patientCogPool()
+            env.patientCogClientID           = cogClientId(env.patientCogPoolID)
+            env.apiGatewayID                 = apiGateway()
+//             env.apiGatewayPatientEncounter   = apiGatewayPatientEncounter()
+
+            sh "echo \"\
+            REACT_APP_HOST_ENV=${ENVIRONMENT}\n\
+            REACT_APP_HOST_SERVER=localhost\n\
+            REACT_APP_HOST_SERVER_URI=${SERVER_URI}\n\
+            REACT_APP_AWS_USER_POOL_REGION=${REGION}\n\
+            REACT_APP_AWS_USER_POOL_ID=${defaultCogPoolID}\n\
+            REACT_APP_AWS_PATIENT_POOL_ID=${patientCogPoolID}\n\
+            REACT_APP_AWS_USER_POOL_WEB_CLIENT_ID=${defaultCogClientID}\n\
+            REACT_APP_AWS_PATIENT_POOL_WEB_CLIENT_ID=${patientCogClientID}\n\
+            REACT_APP_AWS_COGNITO_SERVER_URI=https://cognito-idp.${REGION}.amazonaws.com\n\
+            REACT_APP_AWS_APPGATEWAY_SERVER_URI=https://${apiGatewayID}.execute-api.${REGION}.amazonaws.com/${ENVIRONMENT}\n\
+            REACT_APP_SMARTYSTREETS_API_KEY=${env.SMARTYSTREETS_API_KEY}\n\
+            REACT_APP_SMARTYSTREETS_URL=${SMARTYSTREETS_URL}\n\
+            REACT_APP_STRIPE_PUBLISHABLE_KEY=${env.STRIPE_PUBLISHABLE_KEY}\n\
+            REACT_APP_HELLO_SIGN_PLATFORM_CLIENT_ID=${env.HELLO_SIGN_PLATFORM_CLIENT_ID}\n\
+            REACT_APP_UNIFIED_AWS_APPGATEWAY_URI=https://api.${env.ENVIRONMENT}.${env.ADMIN_DOMAIN}\"\
+            > .env"
+            sh 'CI=false npm run build'
+    }
+}
+
+def patientCogPool() {
+    patientCogPoolID = sh (
+        label: "get cognito pool ID",
+        returnStdout: true,
+        script: '''#!/bin/bash -e
+
+            ROLE_ARN="arn:aws:iam::${ACCOUNT}:role/jenkins-${ENVIRONMENT}-${REGION}-role"
+            aws sts assume-role --role-arn ${ROLE_ARN} --role-session-name "finpay-common-jenkins-queries" > roleidentity.json
+            export AWS_ACCESS_KEY_ID=$(eval cat roleidentity.json | jq -r ".Credentials.AccessKeyId")
+            export AWS_SECRET_ACCESS_KEY=$(eval cat roleidentity.json | jq -r ".Credentials.SecretAccessKey")
+            export AWS_SESSION_TOKEN=$(eval cat roleidentity.json | jq -r ".Credentials.SessionToken")
+
+            aws --region ${REGION} dynamodb get-item \
+            --table-name client-config-${ENVIRONMENT} \
+            --key '{"clientConfigID": {"S": "finpay-patient-'${ENVIRONMENT}'-'${REGION}'"}}' \
+            --projection-expression "CognitoPoolID" | jq -r ".Item.CognitoPoolID.S"
+
+        '''
+    ).trim()
+    return patientCogPoolID
+}
+
+def defaultCogPool() {
+    defaultCogPoolID = sh (
+        label: "get cognito pool ID",
+        returnStdout: true,
+        script: '''#!/bin/bash -e
+            ROLE_ARN="arn:aws:iam::${ACCOUNT}:role/jenkins-${ENVIRONMENT}-${REGION}-role"
+            aws sts assume-role --role-arn ${ROLE_ARN} --role-session-name "finpay-common-jenkins-queries" > roleidentity.json
+            export AWS_ACCESS_KEY_ID=$(eval cat roleidentity.json | jq -r ".Credentials.AccessKeyId")
+            export AWS_SECRET_ACCESS_KEY=$(eval cat roleidentity.json | jq -r ".Credentials.SecretAccessKey")
+            export AWS_SESSION_TOKEN=$(eval cat roleidentity.json | jq -r ".Credentials.SessionToken")
+            aws --region ${REGION} dynamodb get-item \
+            --table-name client-config-${ENVIRONMENT} \
+            --key '{"clientConfigID": {"S": "finpay-default-'${ENVIRONMENT}'-'${REGION}'"}}' \
+            --projection-expression "CognitoPoolID" | jq -r ".Item.CognitoPoolID.S"
+
+        '''
+    ).trim()
+    return defaultCogPoolID
+}
+
+def cogClientId(cogId) {
+    cogClientId = sh (
+        label: "get cognito web client ID",
+        returnStdout: true,
+        script: """#!/bin/bash -e
+
+            ROLE_ARN="arn:aws:iam::\${ACCOUNT}:role/jenkins-\${ENVIRONMENT}-\${REGION}-role"
+            aws sts assume-role --role-arn \${ROLE_ARN} --role-session-name "finpay-common-jenkins-queries" > roleidentity.json
+            export AWS_ACCESS_KEY_ID=\$(eval cat roleidentity.json | jq -r ".Credentials.AccessKeyId")
+            export AWS_SECRET_ACCESS_KEY=\$(eval cat roleidentity.json | jq -r ".Credentials.SecretAccessKey")
+            export AWS_SESSION_TOKEN=\$(eval cat roleidentity.json | jq -r ".Credentials.SessionToken")
+            aws --region us-east-1 cognito-idp list-user-pool-clients --user-pool-id ${cogId} | jq -r '.[][].ClientId'
+
+    """
+    ).trim()
+    return cogClientId
+}
+
+def apiGateway() {
+    apiGateway = sh (
+        label: "get api gateway id",
+        returnStdout: true,
+        script: '''#!/bin/bash -e
+
+            ROLE_ARN="arn:aws:iam::${ACCOUNT}:role/jenkins-${ENVIRONMENT}-${REGION}-role"
+            aws sts assume-role --role-arn ${ROLE_ARN} --role-session-name "finpay-common-jenkins-queries" > roleidentity.json
+            export AWS_ACCESS_KEY_ID=$(eval cat roleidentity.json | jq -r ".Credentials.AccessKeyId")
+            export AWS_SECRET_ACCESS_KEY=$(eval cat roleidentity.json | jq -r ".Credentials.SecretAccessKey")
+            export AWS_SESSION_TOKEN=$(eval cat roleidentity.json | jq -r ".Credentials.SessionToken")
+            aws --region ${REGION} apigateway get-rest-apis | jq -r ".items[]|select(.tags.STAGE==\\\"${ENVIRONMENT}\\\")|select(.tags[\\\"aws:cloudformation:stack-name\\\"] ==\\\"finpay-common-${ENVIRONMENT}\\\")|.id"
+
+    '''
+    ).trim()
+    return apiGateway
+}
+
+// def apiGatewayPatientEncounter() {
+//     apiGatewayPatientEncounter = sh (
+//         label: "get patient encounter api gateway id",
+//         returnStdout: true,
+//         script: '''#!/bin/bash -e
+//
+//                     ROLE_ARN="arn:aws:iam::${ACCOUNT}:role/jenkins-${ENVIRONMENT}-${REGION}-role"
+//                     aws sts assume-role --role-arn ${ROLE_ARN} --role-session-name "finpay-common-jenkins-queries" > roleidentity.json
+//                     export AWS_ACCESS_KEY_ID=$(eval cat roleidentity.json | jq -r ".Credentials.AccessKeyId")
+//                     export AWS_SECRET_ACCESS_KEY=$(eval cat roleidentity.json | jq -r ".Credentials.SecretAccessKey")
+//                     export AWS_SESSION_TOKEN=$(eval cat roleidentity.json | jq -r ".Credentials.SessionToken")
+//                     aws --region ${REGION} apigateway get-rest-apis | jq -r ".items[]|select(.tags.STAGE==\\\"${ENVIRONMENT}\\\")|select(.tags[\\\"aws:cloudformation:stack-name\\\"] ==\\\"finpass-patient-encounter-service-${ENVIRONMENT}\\\")|.id"
+//
+//             '''
+//             ).trim()
+//             return apiGatewayPatientEncounter
+// }
+
+def s3upload() {
+    sh (
+        label: "upload content to s3",
+        returnStdout: true,
+        script: '''#!/bin/bash -e
+            ROLE_ARN="arn:aws:iam::${ACCOUNT}:role/jenkins-${ENVIRONMENT}-${REGION}-role"
+            aws sts assume-role --role-arn ${ROLE_ARN} --role-session-name "finpay-common-jenkins-queries" > roleidentity.json
+            export AWS_ACCESS_KEY_ID=$(eval cat roleidentity.json | jq -r ".Credentials.AccessKeyId")
+            export AWS_SECRET_ACCESS_KEY=$(eval cat roleidentity.json | jq -r ".Credentials.SecretAccessKey")
+            export AWS_SESSION_TOKEN=$(eval cat roleidentity.json | jq -r ".Credentials.SessionToken")
+            aws s3 cp ./build s3://${PROJECT_NAME}-${ENVIRONMENT}-${REGION} --recursive
+            aws cloudfront create-invalidation --distribution-id ${DISTRIBUTION_ID} --paths "/*"
+
+        '''
+    )
+}

@@ -1,0 +1,36 @@
+@import './../../scss/abstracts/variables';
+@import './../../scss/abstracts/mixins';
+
+.icon-label {
+    margin-bottom: 16px;
+    .icon {
+        @include center-xy();
+        margin-right: 1.2rem;
+        border-radius: 50%;
+        width: 3.2rem;
+        height: 3.2rem;
+        background: $mystic;
+        svg {
+            font-size: 1.6rem;
+            color: $primary-matisse;
+        }
+
+    .label {
+        &.normal-weight {
+            font-weight: normal;
+        }
+    }
+    }
+}
+
+.no-background-styles {
+    margin-bottom: 16px;
+    .icon {
+        height: 3.2rem;
+        width: 3.2rem;
+        margin-right: 1.2rem;
+        svg {
+            color: $primary-matisse;
+        }
+    }
+}

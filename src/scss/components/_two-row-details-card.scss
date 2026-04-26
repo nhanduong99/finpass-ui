@@ -1,0 +1,17 @@
+@import './../../scss/abstracts/variables';
+
+.title-styles {
+  color: $secondary-stone;
+  font-size: 18px;
+}
+
+.header-text-styles {
+  color: $heather;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.details-text-styles {
+  color: $black;
+  font-size: 24px;
+}

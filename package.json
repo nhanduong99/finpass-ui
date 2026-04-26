@@ -1,0 +1,104 @@
+{
+  "name": "finpay-portal-ui",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "@aws-amplify/ui-react": "0.2.38",
+    "@emotion/react": "11.10.0",
+    "@emotion/styled": "11.10.0",
+    "@finpay-development/shared-components": "2.14.0",
+    "@mui/icons-material": "5.8.4",
+    "@mui/material": "5.10.1",
+    "@mui/styles": "5.9.3",
+    "@mui/x-date-pickers": "5.0.0-beta.7",
+    "@reduxjs/toolkit": "1.8.2",
+    "@sentry/react": "^7.63.0",
+    "@sentry/tracing": "^7.63.0",
+    "@stripe/react-stripe-js": "1.10.0",
+    "@stripe/stripe-js": "1.35.0",
+    "@testing-library/jest-dom": "^5.16.5",
+    "@testing-library/react": "^13.4.0",
+    "@testing-library/user-event": "^14.4.3",
+    "@types/graphql": "14.5.0",
+    "@types/jest": "26.0.20",
+    "@types/node": "12.19.12",
+    "@types/react": "18.0.15",
+    "@types/react-dom": "18.0.6",
+    "@types/webpack-env": "1.16.0",
+    "aws-amplify": "3.3.18",
+    "axios": "0.21.1",
+    "date-fns": "2.0.0-beta.5",
+    "file-saver": "2.0.5",
+    "formik": "2.2.6",
+    "hellosign-embedded": "2.10.0",
+    "js-cookie": "2.2.1",
+    "jsonwebtoken": "8.5.1",
+    "jwt-decode": "3.1.2",
+    "lodash": "4.17.21",
+    "moment": "2.29.4",
+    "react": "18.2.0",
+    "react-beautiful-dnd": "13.1.0",
+    "react-copy-to-clipboard": "5.1.0",
+    "react-csv": "2.0.3",
+    "react-dom": "18.2.0",
+    "react-idle-timer": "4.6.1",
+    "react-redux": "8.0.2",
+    "react-router": "6.3.0",
+    "react-router-dom": "6.3.0",
+    "react-scripts": "4.0.1",
+    "react-window": "^1.8.10",
+    "sass": "1.51.0",
+    "smartystreets-javascript-sdk": "1.11.3",
+    "tableau-react": "^2.2.0",
+    "typescript": "4.7.4",
+    "web-vitals": "0.2.4",
+    "yup": "0.32.8"
+  },
+  "scripts": {
+    "preinstall": "npx npm-force-resolutions",
+    "start": "react-scripts start",
+    "start:dev": "react-app-rewired start",
+    "build": "react-scripts build",
+    "test": "react-scripts test",
+    "eject": "react-scripts eject"
+  },
+  "eslintConfig": {
+    "extends": [
+      "react-app",
+      "react-app/jest"
+    ]
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  },
+  "resolutions": {
+    "//": "See https://github.com/facebook/create-react-app/issues/11773",
+    "react-error-overlay": "6.0.9"
+  },
+  "devDependencies": {
+    "@types/file-saver": "2.0.3",
+    "@types/hellosign-embedded": "2.0.1",
+    "@types/js-cookie": "2.2.6",
+    "@types/react-beautiful-dnd": "13.0.0",
+    "@types/react-copy-to-clipboard": "5.0.4",
+    "@types/react-csv": "1.1.2",
+    "@types/react-redux": "7.1.24",
+    "@types/react-router-dom": "5.3.3",
+    "@types/react-window": "^1.8.8",
+    "@typescript-eslint/eslint-plugin": "4.14.1",
+    "@typescript-eslint/parser": "4.14.1",
+    "eslint": "7.18.0",
+    "prettier": "3.0.3",
+    "react-app-rewired": "^2.2.1",
+    "react-error-overlay": "6.0.9"
+  }
+}

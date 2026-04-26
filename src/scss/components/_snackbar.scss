@@ -1,0 +1,44 @@
+@import './../../scss/abstracts/variables';
+
+.snackbar {
+
+    .MuiSnackbar-root {
+        top: -5px;
+    }
+
+    .MuiSnackbarContent-root {
+        background: white;
+        padding: 3rem 2rem;
+
+        @media (min-width: 600px) {
+            min-width: 560px;
+        }
+    }
+
+    .icon {
+        margin-right: 1rem;
+    }
+
+    &.success {
+        .MuiSnackbarContent-root {
+            border: 2px solid $success;
+        }
+        .icon {
+            color: $success;
+        }
+    }
+
+    &.error {
+        .MuiSnackbarContent-root {
+            border: 3px solid $error;
+        }
+        .icon {
+            color: $error;
+        }
+    }
+
+    .MuiSnackbarContent-message {
+        width: 100%;
+        color: black;
+    }
+}

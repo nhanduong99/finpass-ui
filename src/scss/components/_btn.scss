@@ -1,0 +1,104 @@
+@import "./../../scss/abstracts/variables";
+
+.button {
+  position: relative;
+  // Material UI button for Primary, Secondary, and Cancel buttons
+  Button {
+    text-transform: none;
+    font-size: 1.6rem;
+    font-weight: 600;
+
+    &.outlined {
+      border: 2px solid;
+    }
+
+    &.primary-btn {
+      color: $white;
+      background: $primary-matisse;
+
+      &:hover {
+        background: $raven;
+      }
+      &:active {
+        background: $chathams;
+      }
+      &:disabled {
+        background: $heather;
+        pointer-events: none;
+      }
+    }
+
+    &.secondary-btn {
+      color: $primary-matisse;
+      background: $haze;
+
+      &:hover {
+        background: $white;
+      }
+      &:active {
+        background: $sail;
+      }
+      &:disabled {
+        color: $heather;
+        background: $haze;
+        pointer-events: none;
+      }
+    }
+
+    &.danger-btn {
+      background: $haze;
+      color: $error;
+      border-color: $error;
+
+      &:hover {
+        background: $white;
+      }
+      &:active {
+        background: $error-pale;
+      }
+      &:disabled {
+        color: $heather;
+        background: $haze;
+        border-color: $heather;
+        pointer-events: none;
+      }
+    }
+  }
+
+  // Standard HTML button for the 'text button'
+  button {
+    &.text-btn {
+      display: inline-flex;
+      align-items: center;
+      padding-top: 0.5rem;
+      padding-bottom: 0.5rem;
+      cursor: pointer;
+      font-size: 1.6rem;
+      font-weight: 600;
+      color: $primary-matisse;
+      border: none;
+      background: transparent;
+
+      .label {
+        border-bottom: 3px solid transparent;
+        &:hover {
+          color: $raven;
+          border-bottom-color: $raven;
+        }
+      }
+      &:focus {
+        outline: none;
+      }
+      &:disabled {
+        pointer-events: none;
+        color: $heather;
+        pointer-events: none;
+      }
+    }
+  }
+}
+
+.progress {
+  position: absolute;
+  margin-top: 0.7rem;
+}

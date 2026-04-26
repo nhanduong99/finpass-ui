@@ -1,0 +1,60 @@
+[
+    {
+        "admissionDt": null,
+        "clientFacilityId": 100121,
+        "clientFacilityName": "SMG ",
+        "clientId": 100093,
+        "clientName": "Square Medical Group",
+        "completionDueDt": null,
+        "contactCard": {
+            "contactId": 162159,
+            "email": "stephen.wuh+fps6422@finpay.net",
+            "firstName": "stephen",
+            "lastName": "wuh",
+            "middleName": "",
+            "primPhoneNumber": "5555555555",
+            "title": "-1"
+        },
+        "createDt": "2024-01-03T14:30:30.179Z",
+        "dischargeDt": null,
+        "finClearanceStatus": null,
+        "hasReminder": false,
+        "patientEncounterId": 161835,
+        "patientId": 131481,
+        "patientMasterId": null,
+        "patientStatus": "NEW",
+        "patientStatusDt": "2024-01-03T14:30:05.882Z",
+        "timingRiskId": 1,
+        "timingRisk": {
+            "timingRiskId": 1,
+            "timingRiskName": "Precare"
+        },
+        "payorRisk": {
+            "payorRiskId": 1,
+            "payorRiskName": "In Network"
+        },
+        "riskClass": {
+            "riskClassId": 2,
+            "riskClassName": "Risk Class 2: In Network High PFR"
+        },
+        "typeOfCare": {
+            "typeOfCareId": 1,
+            "typeOfCare": "In-patient"
+        },
+        "pfrAmt": 5000,
+        "workflow": {
+            "workflowId": 2,
+            "workflowName": "Preconverted",
+            "workflowStatusDt": null,
+            "workflowStatus": {
+                "workflowStatusId": 13,
+                "workflowStatusDesc": "New"
+            },
+            "workflowSubStatus": {
+                "workflowSubStatusId": 7,
+                "workflowSubStatusDesc": "None"
+            }
+        },
+        "workflowStatusDt": null
+    }
+]

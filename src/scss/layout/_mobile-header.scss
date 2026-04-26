@@ -1,0 +1,36 @@
+@import "./../abstracts/variables";
+
+.hamburger-menu { 
+  button {
+    padding: 0;
+  } 
+  span {
+    color: white;
+  }
+}
+
+nav.mobile-sub-navigation {
+  align-items: center;
+  background: white;
+  border-bottom: 3px solid rgba(0, 0, 0, 0.15);
+  &:last-child {
+    border: 0;
+  }
+  .content {
+    text-align: center;
+    ul.menu {
+      list-style: none;
+    }
+    li.menu-item {
+      a {
+        display: inline-block;
+        padding: 2.3rem 1rem;
+        color: $dark-gray;
+        &.active {
+          border-bottom: 3px solid $primary-matisse;
+          color: black;
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+@import "./../../scss/abstracts/variables";
+
+.radio-list-item {
+  .item {
+    width: 100%;
+  }
+
+  .checked-success {
+    border: .2rem solid $success;
+  }
+
+  .checked-error {
+    border: .2rem solid $error;
+  }
+
+  &:nth-child(even) {
+    background: $haze;
+  }
+}
+

@@ -1,0 +1,12 @@
+@import "../../../scss/abstracts/variables";
+
+.levelOfCare-th th {
+    color: $white;
+    font-weight: 500;
+    font-size: 18px;
+    background-color: $dark-gray-th !important;
+}
+
+.levelOfCare-sub-th th {
+    background-color: $light-gray-th !important;
+}

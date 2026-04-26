@@ -1,0 +1,4 @@
+// force accordion arrow to point to right instead of down
+.MuiAccordionSummary-expandIcon.Mui-expanded {
+    transform: rotate(-90deg) !important;
+  }

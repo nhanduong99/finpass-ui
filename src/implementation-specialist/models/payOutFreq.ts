@@ -1,0 +1,1 @@
+export type PayOutFrequency = "monthly" | "weekly" | "daily" | undefined;
